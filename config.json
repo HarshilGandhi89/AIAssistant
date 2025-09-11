@@ -1,0 +1,19 @@
+{
+  "allowed_envs": ["dev", "qa", "prod"],
+  "env_vars": {
+      "dev": "./devops/HelmChart/values-dev.yaml",
+      "qa": "./devops/HelmChart/values-qa.yaml",
+      "prod": "./devops/HelmChart/values-prod.yaml"
+    },
+  "azure_chat_prompt": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "Hi, How are you?"
+        }
+      ]
+    }
+  ]
+}

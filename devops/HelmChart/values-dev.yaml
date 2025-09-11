@@ -1,0 +1,94 @@
+# Default values for mychart.
+# This is a YAML-formatted file.
+# Declare variables to be passed into your templates.
+
+replicaCount: 1
+
+image:
+  repository: caxdevacrpa0.azurecr.io/cax_pa-copilot_dev
+  tag: 'latest'  # Use the latest build ID as the tag
+  imagePullPolicy: Always
+
+imagePullSecrets:
+ - name: my-acr-secret
+
+service:
+  name: pa-copilot-dev
+  type: ClusterIP
+  port: 8000
+
+# Environment variables for the application
+env:
+  - name: PORT
+    value: "8000"
+  - name: HOST
+    value: "0.0.0.0"
+  - name: OPENAI_API_KEY
+    value: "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"
+    # valueFrom:
+    #  secretKeyRef:
+    #    name: openai-api-secret
+    #    key: OPENAI_API_KEY
+  - name: NEO4J_URI
+    value: "neo4j://4.187.179.154:7687" #"bolt://neo4j-dev.people-analytics-dev.svc.cluster.local:7687"
+  - name: NEO4J_USERNAME
+    value: "neo4j"
+  - name: NEO4J_PASSWORD
+    value: "strongpassword123"
+  - name: REDIS_HOST
+    value: "4.224.166.175" #"redis-dev.people-analytics-dev.svc.cluster.local"
+  - name: REDIS_USERNAME
+    value: "myuser"
+  - name: REDIS_PASSWORD
+    value: "devStrongPass123"
+  - name: REDIS_PORT
+    value: "6379"
+  
+  - name: CONFIG_PATH
+    value: "config.json"
+  - name: ENV
+    value: "dev"
+
+resources: {}
+  # We usually recommend not to specify default resources and to leave this as a conscious
+  # choice for the user. This also increases chances charts run on environments with little
+  # resources, such as Minikube. If you do want to specify resources, uncomment the following
+  # lines, adjust them as necessary, and remove the curly braces after 'resources:'.
+  # limits:
+  #   cpu: 100m
+  #   memory: 128Mi
+  # requests:
+  #   cpu: 100m
+  #   memory: 128Mi
+
+nodeSelector: {}
+
+tolerations: []
+
+affinity: {}
+
+# Startup, liveness, and readiness probes for pa-baseline-dev
+# probes:
+#   startupProbe:
+#     httpGet:
+#       path: /
+#       port: 8000
+#     failureThreshold: 30
+#     periodSeconds: 10
+#     initialDelaySeconds: 60
+
+#   livenessProbe:
+#     httpGet:
+#       path: /
+#       port: 8000
+#     failureThreshold: 3
+#     periodSeconds: 10
+#     initialDelaySeconds: 60
+
+#   readinessProbe:
+#     httpGet:
+#       path: /
+#       port: 8000
+#     failureThreshold: 3
+#     periodSeconds: 10
+#     initialDelaySeconds: 30

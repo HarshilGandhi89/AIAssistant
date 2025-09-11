@@ -1,0 +1,235 @@
+trigger:
+  branches:
+    include:
+      - 'develop'
+      - 'qa'
+      - 'master'
+
+pr:
+  branches:
+    include:
+      - 'develop'
+      - 'qa'
+      - 'master'
+
+variables:
+  serviceName: pa-copilot
+
+# pool:
+#   name: Default
+#   demands:
+#     - agent.name -equals selfhostedagentvm
+
+pool:
+  name: Azure Pipelines
+  demands:
+    - python
+
+stages:
+  - stage: CI
+    displayName: Continuous Integration
+    condition: |
+      and(
+         succeeded(),
+         or(
+           eq(variables['Build.Reason'], 'PullRequest'),
+           eq(variables['Build.SourceBranch'], 'refs/heads/develop'),
+           eq(variables['Build.SourceBranch'], 'refs/heads/master'),
+           eq(variables['Build.SourceBranch'], 'refs/heads/qa')
+      ))
+    jobs:
+      - job: BuildAndTest
+        displayName: Build and Test
+        steps:
+          - checkout: self
+            displayName: Pull from GitHub repo
+
+          # - task: UsePythonVersion@0
+          #   displayName: Set up Python
+          #   inputs:
+          #     versionSpec: '3.12.3'
+          #     addToPath: true
+
+          - task: PublishBuildArtifacts@1
+            inputs:
+              pathToPublish: '$(System.DefaultWorkingDirectory)/devops/HelmChart'
+              artifactName: 'HelmChart'
+              publishLocation: 'Container'
+              continueOnError: false
+
+  - stage: Build
+    displayName: Build
+    dependsOn: CI
+    condition: and(succeeded(), or(eq(variables['Build.SourceBranch'],
+      'refs/heads/develop'), eq(variables['Build.SourceBranch'], 'refs/heads/qa'),
+      eq(variables['Build.SourceBranch'], 'refs/heads/master')))
+    jobs:
+      - job: Build_Dev
+        displayName: Build - Dev
+        condition: eq(variables['Build.SourceBranch'], 'refs/heads/develop')
+        steps:
+          - task: Docker@2
+            displayName: 'Build and Push - Dev'
+            inputs:
+              containerRegistry: 'caxdevacrpa0'
+              repository: 'cax_pa-copilot_dev'
+              command: buildAndPush
+              Dockerfile: devops/Dockerfile
+              buildContext: .
+              # tags: '$(Build.BuildId)'
+              arguments: --set image.tag=$(Build.BuildId)
+
+      - job: Build_QA
+        displayName: Build - QA
+        condition: eq(variables['Build.SourceBranch'], 'refs/heads/qa')
+        steps:
+          - task: Docker@2
+            displayName: Build and Push - QA
+            inputs:
+              containerRegistry: 'caxqaacrpa00'
+              repository: 'cax_pa-copilot_qa'
+              command: buildAndPush
+              Dockerfile: devops/Dockerfile
+              buildContext: .
+              # tags: '$(Build.BuildId)'
+              arguments: --set image.tag=$(Build.BuildId)
+
+      - job: Build_Prod
+        displayName: Build - Prod
+        condition: eq(variables['Build.SourceBranch'], 'refs/heads/master')
+        steps:
+          - task: Docker@2
+            displayName: 'Build and Push - Prod'
+            inputs:
+              containerRegistry: 'caxprodacrpa00'
+              repository: 'cax_pa-copilot_prod'
+              command: buildAndPush
+              Dockerfile: devops/Dockerfile
+              buildContext: .
+              # tags: '$(Build.BuildId)'
+              arguments: --set image.tag=$(Build.BuildId)
+
+      - job: Install_Helm
+        displayName: Install_Helm
+        steps:
+          - task: HelmInstaller@1
+            displayName: Install Helm
+            inputs:
+              version: latest
+
+  - stage: DeployToKubernetesDev
+    displayName: 'Deploy to Kubernetes - Dev'
+    dependsOn: Build
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/develop'))
+    jobs:
+      - deployment: DeployToKubernetesDev
+        displayName: Deploy to Kubernetes - Dev
+        environment: Dev
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - task: DownloadPipelineArtifact@2
+                  inputs:
+                    buildType: 'current'
+                    artifactName: 'HelmChart'
+
+                - task: CopyFiles@2
+                  displayName: 'Copy HelmChart Folder to Default Working Directory'
+                  inputs:
+                    SourceFolder: '$(Pipeline.Workspace)/HelmChart'
+                    TargetFolder: '$(System.DefaultWorkingDirectory)'
+                    Contents: '**'
+                    
+                - task: HelmDeploy@0
+                  displayName: 'Helm Upgrade - Dev'
+                  inputs:
+                    connectionType: 'Azure Resource Manager'
+                    azureSubscription: 'Tatatele-Caxsol'
+                    azureResourceGroup: 'cax_peopleanalytics_rg'
+                    kubernetesCluster: 'caxallenvakspa01'
+                    namespace: 'people-analytics-dev'
+                    command: 'upgrade'
+                    chartType: 'FilePath'
+                    chartPath: '$(System.DefaultWorkingDirectory)/pa-copilot-chart'
+                    releaseName: 'pa-copilot-dev'
+                    overrideValues: 'image.tag=$(Build.BuildId)'
+                    valueFile: '$(System.DefaultWorkingDirectory)/values-dev.yaml'
+
+  - stage: DeployToKubernetesQA
+    displayName: 'Deploy to Kubernetes - QA'
+    dependsOn: Build
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/qa'))
+    jobs:
+      - deployment: DeployToKubernetesQA
+        displayName: Deploy to Kubernetes - QA
+        environment: QA
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - task: DownloadPipelineArtifact@2
+                  inputs:
+                    buildType: 'current'
+                    artifactName: 'HelmChart'
+                    
+                - task: CopyFiles@2
+                  displayName: 'Copy HelmChart Folder to Default Working Directory'
+                  inputs:
+                    SourceFolder: '$(Pipeline.Workspace)/HelmChart'
+                    TargetFolder: '$(System.DefaultWorkingDirectory)'
+                    Contents: '**'
+                    
+                - task: HelmDeploy@0
+                  displayName: 'Helm Upgrade - QA'
+                  inputs:
+                    connectionType: 'Azure Resource Manager'
+                    azureSubscription: 'Tatatele-Caxsol'
+                    azureResourceGroup: 'cax_peopleanalytics_rg'
+                    kubernetesCluster: 'caxallenvakspa01'
+                    namespace: 'people-analytics-qa'
+                    command: 'upgrade'
+                    chartType: 'FilePath'
+                    chartPath: '$(System.DefaultWorkingDirectory)/pa-copilot-chart'
+                    releaseName: 'pa-copilot-qa'
+                    overrideValues: 'image.tag=$(Build.BuildId)'
+                    valueFile: '$(System.DefaultWorkingDirectory)/values-qa.yaml'
+
+  - stage: DeployToKubernetesProd
+    displayName: 'Deploy to Kubernetes - Prod'
+    dependsOn: Build
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/master'))
+    jobs:
+      - deployment: DeployToKubernetesProd
+        displayName: Deploy to Kubernetes - Prod
+        environment: Prod
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - task: DownloadPipelineArtifact@2
+                  inputs:
+                    buildType: 'current'
+                    artifactName: 'HelmChart'
+
+                - task: CopyFiles@2
+                  displayName: 'Copy HelmChart Folder to Default Working Directory'
+                  inputs:
+                    SourceFolder: '$(Pipeline.Workspace)/HelmChart'
+                    TargetFolder: '$(System.DefaultWorkingDirectory)'
+                    Contents: '**'
+
+                - task: HelmDeploy@0
+                  displayName: 'Helm Upgrade - Prod'
+                  inputs:
+                    connectionType: 'Azure Resource Manager'
+                    azureSubscription: 'Tatatele-Caxsol'
+                    azureResourceGroup: 'cax_peopleanalytics_rg'
+                    kubernetesCluster: 'caxallenvakspa01'
+                    namespace: 'people-analytics-prod'
+                    command: 'upgrade'
+                    chartType: 'FilePath'
+                    chartPath: '$(System.DefaultWorkingDirectory)/pa-copilot-chart'
+                    releaseName: 'pa-copilot-qa'
+                    overrideValues: 'image.tag=$(Build.BuildId)'
+                    valueFile: '$(System.DefaultWorkingDirectory)/values-prod.yaml'
